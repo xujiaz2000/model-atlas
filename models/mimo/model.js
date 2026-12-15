@@ -774,6 +774,7 @@
       v_head_dim:'Dᵥ',sliding_window:'W','vision_config.hidden_size':'I','vision_config.intermediate_size':'J',
       'audio_config.input_local_dim':'Dₐ','dflash.block_size':'Q'};
     registerModel({
+      series:'MiMo',released:'2026-09-22',
       id:name.toLowerCase(),name,logo:'mimo',
       summary:`${params} · ${L} 层混合注意力 · 全模态`,
       about:`主干、视觉、音频和辅助预测均以小米首发 ${name}-RL（${rev.slice(0,7)}）为准。已核对同规格 MOPD 与 RL 的 config.json 一致。分片映射与张量形状来自小米官方 ModelScope 的 RL 版本，索引覆盖 ${files.length} 份 safetensors，另附的 mask_embedding.pt 不在其中。`,

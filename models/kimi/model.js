@@ -461,6 +461,7 @@
     }
   }
   registerModel({
+    series:'Kimi',released:'2026-10-24',
     id:'kimi-k3.1-pro',name:'Kimi K3.1 Pro',logo:'kimi',summary:'2.8T · KDA + Gated DSA · 图文',
     about:'采用 Moonshot AI 的 Kimi-K3.1-Pro 检查点 '+sha.slice(0,7)+'。将官方配置中从 1 开始的层列表转换到权重键使用的 L0–92。已逐项核对 96 个分片头与官方索引。图中张量以逻辑维度为主，文件精度和打包形状见权重页。伪代码可对照固定版本 vLLM。',
     links:[['技术博客',blog,'report'],['模型配置',cfg[1],'settings'],['vLLM',refs.m,'github'],['Hugging Face',hf,'hf']],

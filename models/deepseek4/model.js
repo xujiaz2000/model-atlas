@@ -309,6 +309,7 @@ for(const size of ['Flash','Pro']){
 
 
   registerModel({
+    series:'DeepSeek',released:flash?'2026-07-31':'2026-08-13',
     id:name.toLowerCase(),name,logo:'deepseek',summary:total+' · '+L+' 层 · CSA / HCA · mHC',
     about:'采用 '+name+' 的原始混合精度检查点 '+version+'。主干和 MTP 分开统计。核对了 '+fmt(cp.count)+' 个张量以及 '+cp.files.length+' 个文件头。参数量级来自模型卡，字节数按分片中的实际存储计算。',
     links:[['技术报告',report,'report'],['推理源码',hub+'inference/model.py','code'],['vLLM',backend+'nvidia/model.py','github'],['模型卡',home,'hf']],

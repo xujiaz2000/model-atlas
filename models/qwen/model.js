@@ -1,6 +1,4 @@
 "use strict";
-// Qwen4 identifies the family. The two versioned examples are distinct checkpoints,
-// with separate tensor indexes and independent layer selection in the common UI.
 (() => {
   const team='https://github.com/QwenLM/Qwen4';
   const familyDoc=team+'/blob/a2d8b7b6ebc9500b13725877f2cefacae5e72e25/README.md';
@@ -16,7 +14,7 @@
   const cfg=d=>[label(d)+' 配置',file(d,'config.json')];
   const card=d=>[label(d)+' 模型卡',file(d,'README.md')];
   const diagram=['预览版架构图','https://qianwen-res.oss-accelerate.aliyuncs.com/Qwen3.8-Flash-Next/architecture.png'];
-  const docs=['Qwen4 系列',familyDoc];
+  const docs=['Qwen 官方仓库',familyDoc];
   const paper=['预览版技术报告',report];
   const tex=String.raw;
   const billion=n=>(n/1e9).toFixed(3)+'B';
@@ -55,18 +53,18 @@
   };
 
   function install(data){
-    const family=!data, exp=data===preview;
-    const name=family?'Qwen4':data.name;
-    const tc=data?.config.text_config;
-    const H=tc?.hidden_size??'H',N=tc?.num_attention_heads??'N',D=tc?.linear_num_value_heads??'D';
-    const E=tc?.num_experts??'E',K=tc?.num_experts_per_tok??'K',F=tc?.moe_intermediate_size??'F';
-    const R=tc?.hc_lowrank??'R',L=tc?.num_hidden_layers??'L';
-    const width=family?'4H':4*H, inner=family?'128D':128*D, qwidth=family?'256N':256*N;
-    const hashWidth=family?'H/16':H/16;
-    const hashBase=family?'分版本':fmt(tc.ngram_vocab_size_base);
+    const exp=data===preview;
+    const name=data.name;
+    const tc=data.config.text_config;
+    const H=tc.hidden_size,N=tc.num_attention_heads,D=tc.linear_num_value_heads;
+    const E=tc.num_experts,K=tc.num_experts_per_tok,F=tc.moe_intermediate_size;
+    const R=tc.hc_lowrank,L=tc.num_hidden_layers;
+    const width=4*H, inner=128*D, qwidth=256*N;
+    const hashWidth=H/16;
+    const hashBase=fmt(tc.ngram_vocab_size_base);
     const main=exp?'125B':'35B',active=exp?'6B':'3B',extra=exp?'51B':'20B';
-    const weights=data&&buildIndex(data);
-    const general=family?[docs,cfg(small),cfg(preview)]:[card(data),cfg(data)];
+    const weights=buildIndex(data);
+    const linksForModule=[card(data),cfg(data)];
     const symbols={
       B:['B','批大小'],S:['S','当前处理的序列长度'],T:['T','含历史的可见 token 数，略去填充'],
       V:[248320,'补齐后的词表大小'],H:[H,'语言主干宽度'],L:[L,'主干层数，排除 MTP'],
@@ -96,48 +94,33 @@
       moe:['layer','ffn'],expert:['moe','experts'],head:['overview','out'],
       draft:['overview','draft'],draftLayer:['draft','predict']
     };
-    if(family){
-      views.qLayer='QSA 主干层';startNode.qLayer='attn';parents.qLayer=['group','slot3'];
-      parents.qsa=['qLayer','attn'];parents.layer=['group','slot0'];
-      views.compare='公开版本对照';startNode.compare='sizes';parents.compare=['overview','stack'];
-    }
     const gdnViews=['gdn','delta'], qsaViews=['qsa','index','scores'];
-    const layerViews=family?[]:['layer','residual',...gdnViews,...qsaViews,'moe','expert','ple'];
-    const layers=family?[]:tc.layer_types.map((type,id)=>{
+    const layerViews=['layer','residual',...gdnViews,...qsaViews,'moe','expert','ple'];
+    const layers=tc.layer_types.map((type,id)=>{
       const qsa=type==='full_attention',ple=tc.ple_layer_ids.includes(id+1);
       const mode=qsa?'QSA':ple?'GDN+':'GDN';
       return {id,mode,qsa,ple,color:qsa?'purple':ple?'gold':'blue',
         note:(ple?'N-gram · ':'')+(qsa?'QSA · 微块索引':'GDN · 状态递推')+' + MoE',
         detail:[Math.floor(id/4)+1,ple?'二元 / 三元':'—',qsa?'原始 KV + 微块键':'递推矩阵 + 短卷积',K+' + 1 共享']};
     });
-    const validLayer=(view,i)=>family?true:view==='ple'?i===1:gdnViews.includes(view)?!layers[i].qsa:qsaViews.includes(view)?layers[i].qsa:true;
-    const commonSteps=[
-      ['输入','文本嵌入与视觉特征融合，复制为四路残差'],
-      ['首组第 2 层','额外注入 N-gram 表征'],
-      ['组内第 1–3 层','每层依次计算 Gated DeltaNet 与 MoE'],
-      ['组内第 4 层','计算 QSA 与 MoE，使用微块索引'],
-      ['35B-A3B','10 组，共 40 层，原生 1,048,576 token'],
-      ['Flash-Next','12 组，共 48 层，原生 262,144 token'],
-      ['输出','四路读出后接词表投影，另有一层 MTP']
-    ];
-    const source=(key,which=data||small)=>{
+    const validLayer=(view,i)=>view==='ple'?i===1:gdnViews.includes(view)?!layers[i].qsa:qsaViews.includes(view)?layers[i].qsa:true;
+    const source=key=>{
       if(key==='draft'||key==='draftLayer'||key==='draftOut'){
         const r=key==='draft'?[334,424]:key==='draftOut'?[509,515]:[210,296];
         return [draftFile+'#L'+r[0]+'-L'+r[1],'vLLM · MTP'];
       }
       if(key==='sample')return [vlRoot+'v1/worker/gpu/sample/sampler.py#L226-L363','vLLM · 采样'];
       if(key==='verify')return [vlRoot+'v1/worker/gpu/spec_decode/rejection_sampler_utils.py#L601-L779','vLLM · 验证'];
-      if(key==='family')return [familyDoc,'Qwen4 系列'];
-      if(key==='cfg')return [file(which,'config.json'),label(which)+' 配置'];
-      if(key==='card')return [file(which,'README.md'),label(which)+' 模型卡'];
-      const offset=which===preview?2:0,range=lineMap[key];
-      return [modelCode(which)+'#L'+range[offset]+'-L'+range[offset+1],label(which)+' · L'+range[offset]+'–'+range[offset+1]];
+      if(key==='cfg')return [file(data,'config.json'),label(data)+' 配置'];
+      if(key==='card')return [file(data,'README.md'),label(data)+' 模型卡'];
+      const offset=data===preview?2:0,range=lineMap[key];
+      return [modelCode(data)+'#L'+range[offset]+'-L'+range[offset+1],label(data)+' · L'+range[offset]+'–'+range[offset+1]];
     };
 
-    function catalog(i=0,expert=0,vision=0,view='overview'){
+    function catalog(i=0,expert=0,vision=0){
       const mods={};
       const pair=s=>s.split('|').map(v=>v.split('~'));
-      const isSparse=family?view==='qLayer':layers[i].qsa;
+      const isSparse=layers[i].qsa;
       const root='model.language_model.';
       const physical=s=>root+'layers.'+s+'.';
       const ln=physical(i),g=physical(i%4===3?i-1:i)+'linear_attn.',a=physical(4*Math.floor(i/4)+3)+'self_attn.';
@@ -150,9 +133,8 @@
       const h='输入~B S H',o='输出~B S H',b='残差流~B S C H',z='更新后~B S C H';
       function add(id,title,en,tone,ic,desc,rows,ins,outs,eq,note,src,code,keys=[],props={}){
         const [url,link]=source(src);
-        const links=family&&lineMap[src]?[[label(small)+' 实现',url],[label(preview)+' 实现',source(src,preview)[0]]]:general;
         mods[id]={id,title,en,tone,ic,desc,rows:pair(rows),ins:pair(ins),outs:pair(outs),
-          eqs:[[eq,note]],snips:[{n:en,code,url,label:link}],links,w:family?[]:keys.map(weight),...props};
+          eqs:[[eq,note]],snips:[{n:en,code,url,label:link}],links:linksForModule,w:keys.map(weight),...props};
       }
       const norm=[tex`\mathcal N(x)=\frac{(1+w)\odot x}{\sqrt{\operatorname{mean}(x^2)+10^{-6}}}`,'语言侧按组使用偏移式 RMSNorm。GDN 的输出归一化另有独立缩放值。'];
       const routerWeights=suffix(mlp,'gate.weight experts.gate_up_proj experts.down_proj');
@@ -167,8 +149,8 @@
       const firstGram=p+'ple_embedding.ngram_embedding.shard_0.weight';
       const attentionName=isSparse?'QSA':'Gated DeltaNet';
       const v='视觉输入~P 3 2 16 16',vt='视觉特征~P I',pooled='合并特征~Z H';
-      const base=family?0:4*Math.floor(i/4);
-      const direct=(label,to,node,layer)=>[label,to,node,family?0:layer];
+      const base=4*Math.floor(i/4);
+      const direct=(label,to,node,layer)=>[label,to,node,layer];
       const groupSources=[direct('N-gram','ple','lookup',1),direct('GDN','gdn','recurrent',base),direct('QSA','qsa','indexer',base+3)];
 
       // Inputs, vision encoder and the four-layer pattern.
@@ -184,44 +166,42 @@
         tex`h_p=W_{\rm patch}\operatorname{vec}(X_p)+b`,'每个局部块对应一个视觉向量。','patch','u = conv3d(pixels, kernel=(2,16,16), stride=(2,16,16))',suffix(vis,'patch_embed.proj.weight patch_embed.proj.bias'));
       add('vpos','位置插值','Grid Positions','teal','grid','把学习到的 48 × 48 网格插值到输入分辨率，作为加性位置嵌入。注意力还单独使用视觉旋转位置编码。','网格大小~48 × 48|位置数~2,304|宽度~1,152',vt,vt,
         tex`h'_p=h_p+\sum_j w_{pj}P_j`,'相邻网格点按插值系数加权。','vision','u = u + interpolate(pos_table, grid)',[vis+'pos_embed.weight']);
-      add('vatt','视觉注意力','ViT Attention','teal','vision','预归一化后生成视觉 Q、K、V，旋转 Q、K 后按图像网格分段计算注意力并回加残差。','视觉层~'+(family?'0–26':vision)+'|头数~16|头维~72',vt,vt,
+      add('vatt','视觉注意力','ViT Attention','teal','vision','预归一化后生成视觉 Q、K、V，旋转 Q、K 后按图像网格分段计算注意力并回加残差。','视觉层~'+vision+'|头数~16|头维~72',vt,vt,
         tex`Y=X+W_o\operatorname{Attn}\big(Q,K,V\big)`,'每个头有 1152 ÷ 16 = 72 个通道，视觉注意力与语言侧 QSA 独立。','vit','q,k,v = qkv(layer_norm(x))\nq,k = visual_rope(q,k,grid)\ny = x + project(attend(q,k,v))',vitWeights,{vision:true});
-      add('vffn','视觉前馈','ViT MLP','teal','chip','每个视觉块的后半段在各位置独立计算 GELU 前馈网络。视觉塔不使用语言侧的专家路由。','视觉层~'+(family?'0–26':vision)+'|中间宽度~4,304|激活~GELU · tanh 近似',vt,vt,
+      add('vffn','视觉前馈','ViT MLP','teal','chip','每个视觉块的后半段在各位置独立计算 GELU 前馈网络。视觉塔不使用语言侧的专家路由。','视觉层~'+vision+'|中间宽度~4,304|激活~GELU · tanh 近似',vt,vt,
         tex`Z=Y+W_2\operatorname{GELU}(W_1\operatorname{LN}(Y)+b_1)+b_2`,'宽度依次为 1,152、4,304、1,152。','vit','u = layer_norm(y)\nz = y + fc2(gelu(fc1(u)))',mlpWeights,{vision:true});
       add('merge','视觉块合并','Patch Merger','mint','grid','最后一个视觉层后，先逐块归一化，再拼接同一 2 × 2 空间网格中的四块，用两次线性变换对齐语言宽度。','合并因子~4|拼接宽度~4,608|输出宽度~'+H,vt,pooled,
         tex`v_j=W_2\operatorname{GELU}\!\left(W_1\left[\operatorname{LN}(h_p)\right]_{p\in j}+b_1\right)+b_2`,'视觉位置数缩到四分之一。','merger','u = reshape(layer_norm(h), (-1,4608))\nv = fc2(gelu(fc1(u)))',mergerWeights);
 
-      const patternDesc=family?'Qwen4 是架构系列。这里对照两个公开实现，Flash-Next 是架构预览，35B-A3B 是 Qwen4 开放权重版。每四层由三层 GDN 和一层 QSA 组成，每层都接 MoE。':
-        `主干共有${L} 层，按四层一组重复 ${L/4} 次。前三层用 GDN 更新状态，第四层通过 QSA 检索原始 KV。每个子层均通过门控残差与主干交换信息。`;
+      const patternDesc=`主干共有${L} 层，按四层一组重复 ${L/4} 次。前三层用 GDN 更新状态，第四层通过 QSA 检索原始 KV。每个子层均通过门控残差与主干交换信息。`;
       add('stack','混合主干','GDN · QSA · MoE','blue','layers',patternDesc,
-        family?'35B-A3B~10 组 · 40 层|Flash-Next~12 组 · 48 层|N-gram~首组第 2 层|共享设计~4 路门控残差':
         `主干宽度~${H}|GDN 层数~${L*3/4}|QSA 层数~${L/4}|专家路由~${E} 选 ${K}|N-gram~L1 · 第 2 层`,b,z,
         tex`X_{4j+4}=\mathcal S_{4j+3}\circ\mathcal G_{4j+2}\circ\mathcal G_{4j+1}\circ\mathcal G_{4j}(X_{4j})`,
         'G、S 分别表示带 GDN 和 QSA 的完整层。相同的层类型使用不同的权重。','model','x = repeat(fused, branches=4)\nfor i in range(L):\n    x = decoder[i](x, ids, cache)\nreturn final_mixer(x)',[],{
-          art:'decoder',open:'group',...(family?{tag:'系列架构',sources:[direct('公开版本对照','compare','sizes',0),...groupSources]}:{range:[0,L-1],sources:groupSources})});
+          art:'decoder',open:'group',range:[0,L-1],sources:groupSources});
       for(let slot=0;slot<4;slot++){
         const l=base+slot,sparse=slot===3,ple=slot===1&&base===0;
         const mode=sparse?'QSA':'GDN';
-        add('slot'+slot,family?'组内第 '+(slot+1)+' 层':'L'+l+' · '+mode,mode+' + MoE',sparse?'purple':ple?'gold':'blue',sparse?'search':'wave',
+        add('slot'+slot,'L'+l+' · '+mode,mode+' + MoE',sparse?'purple':ple?'gold':'blue',sparse?'search':'wave',
           (ple?'仅在首组的第二层注入 N-gram 特征。':'')+(sparse?'本组最后一层对完整微块打分，再用选中位置的原始键值执行注意力。':'用本层独立的递推矩阵更新历史摘要。')+'注意力写回后，再读出一条 H 维向量供 MoE 计算。',
           '组内顺序~'+(slot+1)+' / 4|注意力~'+mode+'|前馈~MoE|短语注入~'+(ple?'仅首组':'无'),b,z,
           tex`\ell=4j+${slot},\quad X_{\ell+1}=\mathrm{GR}_{\rm MoE}(\mathrm{GR}_{\rm ${mode}}(X'_\ell))`,'j 为从零开始的组号。仅在首组第 2 层，输入 X′ 额外叠加 PLE。','layer',
           (ple?'if group == 0: x += ple(x,ids)\n':'')+'x = residual(x, '+mode.toLowerCase()+')\nx = residual(x, moe)',[],{
-            open:family&&sparse?'qLayer':'layer',openLayer:family?0:l,
-            tag:family?'四层模式':('第 '+(base/4+1)+' / '+L/4+' 组'),
+            open:'layer',openLayer:l,
+            tag:('第 '+(base/4+1)+' / '+L/4+' 组'),
             sources:[direct(mode,sparse?'qsa':'gdn',sparse?'indexer':'recurrent',l),direct('MoE','moe','route',l),
               ...(ple?[direct('N-gram','ple','lookup',1)]:[]),
-              ...(!family&&base>0?[direct('上一组','group','slot'+slot,l-4)]:[]),
-              ...(!family&&base+4<L?[direct('下一组','group','slot'+slot,l+4)]:[])]});
+              ...(base>0?[direct('上一组','group','slot'+slot,l-4)]:[]),
+              ...(base+4<L?[direct('下一组','group','slot'+slot,l+4)]:[])]});
       }
 
       // Per-layer n-gram embedding. The one-based setting [2] maps to layers.1.
       add('ngram','N-gram 注入','Per-Layer Embedding','gold','book','只在第 2 层的注意力之前注入一次。利用当前和先前的 token ID 查询二元、三元短语表，再由当前残差决定每个分支接收多少信息。','配置 ple_layer_ids~[2] · 从 1 开始|检查点层号~L1 · 从 0 开始|每阶哈希头~8|表容量基数~'+hashBase,b+'|Token IDs~B S',z,
-        tex`X'_1=X_1+\operatorname{PLE}(X_1,u_{\le t})`,'插入位置可交叉核对配置、层构造函数和 layers.1.ple 命名空间。','layer','if layer_id + 1 in ple_layer_ids:\n    streams += ple(streams, ids)',[firstGram,p+'key_proj.weight',p+'value_proj.weight'],{art:'encoder',open:'ple',openLayer:family?0:1,tag:'L1'});
+        tex`X'_1=X_1+\operatorname{PLE}(X_1,u_{\le t})`,'插入位置可交叉核对配置、层构造函数和 layers.1.ple 命名空间。','layer','if layer_id + 1 in ple_layer_ids:\n    streams += ple(streams, ids)',[firstGram,p+'key_proj.weight',p+'value_proj.weight'],{art:'encoder',open:'ple',openLayer:1,tag:'L1'});
       add('hash','短语哈希','N-gram Hash','gold','token','当前词与前一词构成二元组，再加入前两词形成三元组。每个阶数共享一次整数混合，按八个质数分别取余。跨越 EOS 时使用边界符补位。','阶数~2 与 3|历史 ID~2 个|头数~8 + 8|EOS~248044','Token IDs~B S|近期历史~B 2','查表行号~B S 16',
         tex`I_{n,h}=o_{n,h}+\left(\bigoplus_{r=0}^{n-1}a_r u_{t-r}\right)\bmod p_{n,h}`,'⊕ 为按位异或。每头有独立模数 p 与偏移 o。','ngram','for n in (2,3):\n    mix = xor_reduce(ids[t-r] * a[r] for r in range(n))\n    index[n] = offset[n] + mix % primes[n]',suffix(p+'ple_embedding.','layer_multipliers ngram_heads_offsets ngram_heads_vocab_sizes'));
-      add('lookup','短语查表','N-gram Lookup','gold','table','每个位置从 16 个哈希头各取一行并拼接，结果宽度正好等于 H。表按行拆成 128 个存储张量。','基准词数~'+hashBase+'|每头宽度~'+hashWidth+'|N-gram 表~'+(family?'35B 版约 20B，预览版约 51B':billion(data.breakdown.ngram))+'|分表数~128','查表行号~B S 16','短语向量~B S H',
-        tex`e_t=\operatorname{Concat}_{n,h}\,E[I_{n,h}]\in\mathbb R^H`,'表的实际行数取决于各头质数和对齐要求。每个 token 只读取 16 行。','hash','e = concatenate([table[idx] for idx in indices], axis=-1)',[firstGram,p+'ple_embedding.ngram_embedding.shard_127.weight'],{note:family?'分表宽度取决于版本。':'下方列出首尾两张表。搜索 ngram_embedding.shard_ 可查看全部 128 项。'});
+      add('lookup','短语查表','N-gram Lookup','gold','table','每个位置从 16 个哈希头各取一行并拼接，结果宽度正好等于 H。表按行拆成 128 个存储张量。','基准词数~'+hashBase+'|每头宽度~'+hashWidth+'|N-gram 表~'+billion(data.breakdown.ngram)+'|分表数~128','查表行号~B S 16','短语向量~B S H',
+        tex`e_t=\operatorname{Concat}_{n,h}\,E[I_{n,h}]\in\mathbb R^H`,'表的实际行数取决于各头质数和对齐要求。每个 token 只读取 16 行。','hash','e = concatenate([table[idx] for idx in indices], axis=-1)',[firstGram,p+'ple_embedding.ngram_embedding.shard_127.weight'],{note:'下方列出首尾两张表。搜索 ngram_embedding.shard_ 可查看全部 128 项。'});
       add('match','分支匹配','Stream Matching','gold','sliders','短语向量给出四个独立键和一份共享值。每个归一化残差分支与自己的键计算点积，再以保符号平方根和 Sigmoid 产生写入强度。','键数~4|值数~1|点积缩放~1 / √H','短语向量~B S H|'+b,'门控值~B S C H',
         tex`s_c=\frac{\langle\mathcal N(X_c),\mathcal N(W_{k,c}e)\rangle}{\sqrt H}`,'先在 H 维上匹配，再把得到的标量广播到整条分支。','ple','s = dot(norm(x), norm(key(e))) / sqrt(H)\nu = sigmoid(sign(s) * sqrt(max(abs(s),1e-6))) * value(e)',suffix(p,'key_proj.weight value_proj.weight norm_key.weight norm_query.weight'));
       mods.match.eqs.push([tex`u_c=\sigma(\operatorname{sgn}(s_c)\sqrt{\max(|s_c|,10^{-6})})W_ve`,'共享值在四条分支上分别加权。']);
@@ -259,17 +239,17 @@
         residualWrite,'读门逐元素变化，写门在同一分支内广播。','layer','for c in range(4):\n    x[c] += b[c] * value');
 
       // Gated DeltaNet with grouped value heads. Matrix convention [key, value].
-      add('proj','线性投影','GDN Projections','blue','grid','从同一输入分别投影查询、键、值和三路门控信号。QKV 走因果卷积，门信号单独保留。',`Q / K 宽度~2,048|V 宽度~${inner}|QKV 合计~${family?'4096 + 128D':4096+D*128}`,h,'Q、K 各~B S Q 128|V 与输出门各~B S D 128|衰减与更新各~B S D',
+      add('proj','线性投影','GDN Projections','blue','grid','从同一输入分别投影查询、键、值和三路门控信号。QKV 走因果卷积，门信号单独保留。',`Q / K 宽度~2,048|V 宽度~${inner}|QKV 合计~${4096+D*128}`,h,'Q、K 各~B S Q 128|V 与输出门各~B S D 128|衰减与更新各~B S D',
         tex`[Q,K,V]=W_{\rm qkv}x,\quad (z,a,b)=(W_zx,W_ax,W_bx)`,'每个值头各有两个标量门与一个 128 维输出门。','gdn','qkv = linear_qkv(x)\nz, a, b = out_gate(x), decay_input(x), update_input(x)',gdWeights.slice(0,4));
       add('conv','因果短卷积','Depthwise Conv1D','blue','wave','QKV 的每个通道独立混合当前和最近三个位置，再经过 SiLU。解码时保留卷积历史。','核宽~4|分组~逐通道|激活~SiLU','Q、K 各~B S Q 128|V~B S D 128','局部 Q、K 各~B S Q 128|局部 V~B S D 128',
         tex`u_t=\operatorname{SiLU}\!\left(\sum_{r=0}^{3}w_r\odot x_{t-r}\right)`,'这里 x 是合并后的 QKV 投影。','gdn','q,k,v = split(silu(causal_dwconv(qkv, kernel=4)))',[g+'conv1d.weight']);
       add('controls','衰减与更新','Decay · Update','gold','sliders','每个值头的衰减门控制旧状态保留量。更新门控制当前预测误差写入量。衰减参数在浮点计算中先转为速率。','门数量~每值头 2 个|衰减~指数|更新~Sigmoid','a 与 b 各~B S D','α 与 β 各~B S D',
         tex`\alpha_t=\exp[-e^{A_{\log}}\operatorname{softplus}(a_t+\tau)],\quad \beta_t=\sigma(b_t)`,'τ 对应 dt_bias。α 和 β 分别影响旧状态和写入分量。','gdn','log_decay = -exp(A_log) * softplus(a + dt_bias)\nalpha, beta = exp(log_decay), sigmoid(b)',suffix(g,'in_proj_a.weight in_proj_b.weight dt_bias A_log'));
-      add('recurrent','门控增量递推','Gated Delta Rule','blue','wave','每个值头维护一张 128 × 128 矩阵。先衰减，再按键预测已有的值，仅写入误差信号。历史越长，矩阵尺寸保持不变。',`矩阵数量~${D} / 请求·层|元素类型~FP32|矩阵容量~${family?'D × 64 KiB':D/16+' MiB'} / 请求·层`,'Q、K 各~B S Q 128|V~B S D 128|原状态~B D 128 128|α 与 β 各~B S D','头输出~B S D 128|新状态~B D 128 128',
+      add('recurrent','门控增量递推','Gated Delta Rule','blue','wave','每个值头维护一张 128 × 128 矩阵。先衰减，再按键预测已有的值，仅写入误差信号。历史越长，矩阵尺寸保持不变。',`矩阵数量~${D} / 请求·层|元素类型~FP32|矩阵容量~${D/16+' MiB'} / 请求·层`,'Q、K 各~B S Q 128|V~B S D 128|原状态~B D 128 128|α 与 β 各~B S D','头输出~B S D 128|新状态~B D 128 128',
         tex`S_t=\alpha_t S_{t-1}+\beta_t k_t(v_t-\alpha_t S_{t-1}^{\top}k_t)^\top`,'以键为行、值为列。容量按 FP32 计算，不含卷积缓存。','delta','memory *= alpha\nmemory += outer(k, beta * (v - k @ memory))\ny = q @ memory',[],{open:'delta'});
       add('gout','归一化与输出门','GDN Output Gate','mint','output','逐头做均方根归一化，乘以输出门，再拼接并映射回 H。两个检查点均显式指定 Sigmoid 输出门。','每头宽度~128|门函数~Sigmoid|投影~'+inner+' → '+H,'递推读出~B S D 128|门向量~B S D 128',o,
         tex`y=W_o\operatorname{Concat}_d\big(\operatorname{RMS}_\gamma(r_d)\odot\sigma(z_d)\big)`,'此处归一化乘以 γ，和残差分支的 1 + w 有别。','gdn','r = rms_norm(y, scale=gamma)\nreturn out_proj(merge_heads(r * sigmoid(z)))',suffix(g,'norm.weight in_proj_z.weight out_proj.weight'));
-      add('unit','查询与键归一化','Q/K Normalization','blue','grid','查询和键做 L2 归一化，查询额外按头维缩放。共享 QK 的多个值头仍分别保留状态。',`QK 头~16|V 头~${D}|每组值头~${family?'D / 16':D/16}`,'Q、K 各~B S Q 128','展开后的 Q、K 各~B S D 128',
+      add('unit','查询与键归一化','Q/K Normalization','blue','grid','查询和键做 L2 归一化，查询额外按头维缩放。共享 QK 的多个值头仍分别保留状态。',`QK 头~16|V 头~${D}|每组值头~${D/16}`,'Q、K 各~B S Q 128','展开后的 Q、K 各~B S D 128',
         tex`q=\frac{\operatorname{L2}(q_0)}{\sqrt{128}},\quad k=\operatorname{L2}(k_0)`,'归一化沿头内维度进行。','delta','q = repeat_heads(l2(q), D//16) / sqrt(128)\nk = repeat_heads(l2(k), D//16)');
       add('decay','历史衰减','State Decay','gold','sliders','每个值头用自己的衰减率缩放旧矩阵。新序列没有历史时从零矩阵开始。','初值~零矩阵|每头形状~128 × 128','原状态~B D 128 128|衰减率~B D','临时状态~B D 128 128',
         tex`\bar S_t=\alpha_t S_{t-1}`,'单个系数广播到整张矩阵。','delta','old = state * alpha[...,None,None]',[],{open:'gdn',openNode:'controls'});
@@ -283,7 +263,7 @@
       // QSA uses compressed keys only for position selection.
       add('qproj','查询与门控','Query · Gate','purple','grid','主查询投影同时给出内容向量和输出门，每个头单独拆成两半。查询做归一化与部分旋转，门留待聚合后使用。',`查询头~${N}|每头投影~256 + 256|内容宽度~${qwidth}`,h,'Q 与门各~B S N 256',
         tex`(q_h,g_h)=\operatorname{split}_2(W_{q,h}x)`,'两个输出各占 256 维。','qsa','q,gate = split_last(reshape(q_proj(x), N,512),2)\nq = rope(norm(q))',suffix(a,'q_proj.weight q_norm.weight'));
-      add('kvcache','原始键值缓存','Token KV Cache','teal','cache','逐位置生成两组 K、V，归一化并旋转键，再把键值加入本层缓存。多个查询头共享一组 KV。',`KV 头~2|每头维度~256|每组查询头~${family?'N / 2':N/2}|BF16 键值~2,048 字节 / token·层`,h,'K 与 V 各~B T 2 256',
+      add('kvcache','原始键值缓存','Token KV Cache','teal','cache','逐位置生成两组 K、V，归一化并旋转键，再把键值加入本层缓存。多个查询头共享一组 KV。',`KV 头~2|每头维度~256|每组查询头~${N/2}|BF16 键值~2,048 字节 / token·层`,h,'K 与 V 各~B T 2 256',
         tex`2_{\text{K,V}}\times2_{\text{heads}}\times256\times2\ \text{bytes}=2048\ \text{bytes}`,'仅统计 BF16 原始键值，另有索引键和尾块状态。','qsa','k = rope(norm(k_proj(x)))\nv = v_proj(x)\ncache.append(k,v)',suffix(a,'k_proj.weight v_proj.weight k_norm.weight'));
       add('position','多模态旋转','Interleaved M-RoPE','teal','grid','语言侧将时间、高、宽三条位置轴的相位交错排列。主注意力与索引器均对前 64 维施加旋转，余下维度直接通过。','分区~11 / 11 / 10 对|旋转维度~64|基数~10,000,000','Q~B S N 256|K~B S 2 256|位置~3 B S','旋转后 Q~B S N 256|旋转后 K~B S 2 256',
         tex`q'_t=[R_{\theta(t,h,w)}q_{t,1:64},\,q_{t,65:256}]`,'主头宽度 256，partial_rotary_factor 为 0.25。','rope','angle = interleave(time, height, width, sections=(11,11,10))\nrotated = concat(rotate(x[:64], angle), x[64:])');
@@ -311,21 +291,21 @@
         tex`y=W_o\operatorname{vec}(O\odot\sigma(g))`,'门控在输出投影之前执行。','qsa','return out_proj(flatten(o * sigmoid(gate)))',suffix(a,'q_proj.weight o_proj.weight'));
 
       // Sparse experts. The checkpoint stacks both gate and up on axis one.
-      const who=family?'e':expert, expertData=family?{}:{expert:true,note:`当前显示第 ${expert} 号专家的计算。分片把所有专家叠在首维，读取张量 [${expert}, :, :] 即可定位。`};
+      const expertData={expert:true,note:`当前显示第 ${expert} 号专家的计算。分片把所有专家叠在首维，读取张量 [${expert}, :, :] 即可定位。`};
       add('route','路由选择','Top-K Router','purple','graph','将当前 token 投影到全部路由专家，经过 Softmax 后选出概率最高的专家，再把入选概率重新归一化。',`专家池~${E}|每 token~${K}|共享专家~独立门控`,h,'路由 ID~B S K|归一化分数~B S K',
         tex`p=\operatorname{softmax}(W_rx),\quad I=\operatorname{Top}_K(p),\quad w_i=p_i/\sum_{j\in I}p_j`,'归一化遵循参考实现的默认 norm_topk_prob 配置。','router','values, ids = topk(softmax(router(x)), K)\nw = values / sum(values)',[mlp+'gate.weight']);
       add('experts','路由专家','Routed Experts','purple','chip','每个入选专家只处理分配给自己的位置。使用专家 ID 选取聚合张量首维，计算 SwiGLU 后乘以对应的路由系数。',`专家池~${E}|每次选中~${K}|中间宽度~${F}`,'分配的向量~M H|专家系数~M','加权结果~M H',
-        tex`y_i=w_i W_{d,i}\left[\operatorname{SiLU}(W_{g,i}x)\odot W_{u,i}x\right]`,'M 表示当前专家实际接收的 token 数。','expert',`tokens = dispatch(x, expert=${who})\ny = swiglu(tokens, expert=${who}) * weights`,routerWeights.slice(1),{...expertData,open:'expert'});
+        tex`y_i=w_i W_{d,i}\left[\operatorname{SiLU}(W_{g,i}x)\odot W_{u,i}x\right]`,'M 表示当前专家实际接收的 token 数。','expert',`tokens = dispatch(x, expert=${expert})\ny = swiglu(tokens, expert=${expert}) * weights`,routerWeights.slice(1),{...expertData,open:'expert'});
       add('shared','共享专家','Shared Expert','teal','chip','所有 token 都经过这一路独立的 SwiGLU。每位置再由标量 Sigmoid 控制贡献大小，不参与 Top-K 排名。','专家数~1|中间宽度~'+F+'|独立门控~是',h,o,
         tex`y_s=\sigma(w_s^\top x)W_{d,s}(\operatorname{SiLU}(W_{g,s}x)\odot W_{u,s}x)`,'共享通路和路由通路输入相同，两者可独立计算。','moe','shared = sigmoid(shared_logit(x)) * shared_ffn(x)',sharedWeights);
       add('combine','专家合并','Expert Combine','mint','layers','将各个专家的结果按 token ID 加回原位置，再加上共享专家的输出。合并结果交给 MoE 写门。','路由分支~'+K+'|共享分支~1|恢复宽度~'+H,'路由结果~B S K H|共享输出~B S H',o,
         tex`y=y_s+\sum_{i\in I}y_i`,'此处 yᵢ 已含路由权重。','moe','y = scatter_sum(routed, token_ids) + shared');
-      add('gateUp','双路线性投影','Gate · Up','purple','chip','检查点把所有专家的 gate 与 up 矩阵合并存储。先按首维选择当前专家，再把投影结果沿末维均分。',`专家 ID~${who}|输出宽度~${family?'2F':F*2}`,'分配的向量~M H','门与上投影各~M F',
-        tex`[g,u]=[W_{g,e};W_{u,e}]x`,'两份投影各有 F 个通道。','expert',`g,u = split(linear(x, gate_up[${who}]),2)`,[routerWeights[1]],expertData);
+      add('gateUp','双路线性投影','Gate · Up','purple','chip','检查点把所有专家的 gate 与 up 矩阵合并存储。先按首维选择当前专家，再把投影结果沿末维均分。',`专家 ID~${expert}|输出宽度~${F*2}`,'分配的向量~M H','门与上投影各~M F',
+        tex`[g,u]=[W_{g,e};W_{u,e}]x`,'两份投影各有 F 个通道。','expert',`g,u = split(linear(x, gate_up[${expert}]),2)`,[routerWeights[1]],expertData);
       add('swiglu','门控乘法','SwiGLU','purple','wave','以 SiLU 处理门向量，再与上投影逐元素相乘，形成专家内部激活。','非线性~SiLU|中间宽度~'+F,'门与上投影各~M F','中间激活~M F',
         tex`h=(g\odot \sigma(g))\odot u`,'这里的门作用于单专家内部通道。','expert','h = silu(g) * u');
-      add('down','下投影','Expert Down','mint','output','取出该专家的下投影矩阵，将中间激活还原至主干宽度，再按当前 token 的路由系数加权。',`专家 ID~${who}|宽度~${F} → ${H}`,'中间激活~M F|权重~M','专家结果~M H',
-        tex`y_e=w_eW_{d,e}h`,'之后按照路由对应的原位置汇总。','expert',`y = linear(h, down[${who}]) * routing_weight`,[routerWeights[2]],expertData);
+      add('down','下投影','Expert Down','mint','output','取出该专家的下投影矩阵，将中间激活还原至主干宽度，再按当前 token 的路由系数加权。',`专家 ID~${expert}|宽度~${F} → ${H}`,'中间激活~M F|权重~M','专家结果~M H',
+        tex`y_e=w_eW_{d,e}h`,'之后按照路由对应的原位置汇总。','expert',`y = linear(h, down[${expert}]) * routing_weight`,[routerWeights[2]],expertData);
 
       // Head and optional multi-token predictor.
       const logits='词表分数~B S V',nextToken='候选 token~B 1',finalMix=mix(root+'hyper_connection_mixer.');
@@ -337,8 +317,7 @@
         tex`\ell_{t,j}=W_j^\top h_t`,'每个词表条目有一条投影向量。','head','logits = lm_head(hidden)',[lm]);
       add('sample','下一个词','Token Sampling','gold','token','运行时根据温度、Top-K、Top-P 等设置选择下一个 token。此处展示未施加额外掩码的温度采样。','词表维度~248,320|解码选择~由调用配置决定',logits,nextToken,
         tex`p_t=\operatorname{softmax}(\ell_t/\tau),\quad u_{t+1}\sim p_t`,'温度为正时使用该式。贪心解码直接取最大分数。','sample','p = softmax(last_logits / temperature)\ntoken = sample(p)');
-      const mtpNote=family?'两份公开检查点都含独立草稿块，复用主干输入嵌入和输出投影。':
-        `模型卡另列 ${exp?'4B':'2B'} MTP。仅统计此检查点 mtp.* 键为 ${billion(data.breakdown.mtp)} 个 BF16 元素，不含复用的输入、输出矩阵。`;
+      const mtpNote=`模型卡另列 ${exp?'4B':'2B'} MTP。仅统计此检查点 mtp.* 键为 ${billion(data.breakdown.mtp)} 个 BF16 元素，不含复用的输入、输出矩阵。`;
       add('draft','多词预测','MTP','pink','bolt','草稿模块融合主干末层的四路状态与新 token 嵌入。用同一个草稿层反复提出候选，由主模型验证。','独立层数~1|注意力~QSA|多步预测~复用同一层',b+'|'+nextToken,'草稿分数~B S V|草稿状态~B S C H',
         tex`(X',q)=\operatorname{MTP}(X,e_{t+1})`,'q 为草稿分布，X′ 供下一草稿步使用。','draft','x = fuse(streams, token_embedding)\ndraft = predict(x)\nreturn readout(draft), draft',suffix('mtp.','fc_embedding.weight fc_hidden.weight'),{art:'draft',open:'draft',note:mtpNote});
       add('draftToken','新词投影','MTP Token Input','pink','token','使用主干词嵌入表查出新 token，经过草稿侧预归一化和独立线性投影。四个分支共用这一份向量。','权重来源~主干嵌入|宽度~'+H,'新词 ID~B S','投影结果~B S H',
@@ -360,28 +339,14 @@
       add('verify','主模型验证','Draft Verification','pink','bolt','验证阶段由主模型检查候选。普通贪心验证逐位对照最大分数。按分布验证时可按概率比接受。','主分布~p|草稿分布~q|执行方~推理引擎','主、草稿分布各~B S V|候选 ID~B S','接受前缀~B ≤S',
         tex`a(u)=\min(1,p(u)/q(u))`,'这里以逐 token 随机验证为例，q(u) 为正。','verify','accept = uniform() < min(1, p[token] / q[token])');
 
-      if(family){
-        const comparison='按 M 选择具体版本，可进入对应层表、专家张量和真实分片。';
-        add('sizes','两份公开实现','Architecture Family','blue','layers','Qwen3.8-Flash-Next 预览了 Qwen4 的架构。Qwen4-35B-A3B 是该系列的开放权重型号。这里的数值限于这两个检查点。','预览版~Qwen3.8-Flash-Next|开放版~Qwen4-35B-A3B|共同模式~GDN ×3 + QSA ×1',b,z,
-          tex`L=4G,\qquad G\in\{10,12\}`,'G 表示重复的四层组数。这里只列出两个样例。','family','for group in groups:\n    x = three_gdn_layers(x)\n    x = one_qsa_layer(x)',[],{links:[docs,paper],note:comparison});
-        for(const d of qwenAtlasData){
-          const t=d.config.text_config,sm=d===small;
-          add(sm?'small':'preview',label(d),d.name,sm?'blue':'purple','chip',sm?'35B 主干每词约激活 3B，原生支持 1,048,576 token。其视觉宽度与预览版相同，语言宽度和专家数量较小。':'125B 主干每词约激活 6B，原生上下文为 262,144 token。模型卡另列可扩展到 1,000,000 token。',
-            `层数~${t.num_hidden_layers}|隐藏宽度~${t.hidden_size}|GDN 值头~${t.linear_num_value_heads}|QSA 查询头~${t.num_attention_heads}|低秩读门~${t.hc_lowrank}|路由~${t.num_experts} 选 ${t.num_experts_per_tok}|N-gram 基数~${fmt(t.ngram_vocab_size_base)}`,
-            '嵌入~B S '+t.hidden_size,'输出~B S V',
-            tex`${t.num_hidden_layers}=${t.num_hidden_layers/4}\times(3+1)`,'每一组的前三层是 GDN，第四层是 QSA。','family',`for j in range(${t.num_hidden_layers/4}):\n    x = hybrid_group(j, x)`,[],{links:[card(d),cfg(d)],note:comparison});
-        }
-        add('common','共同结构','Shared Pattern','mint','graph','两份实现的分支数、索引器形状、选块预算和视觉塔深度一致。主干总层数、专家数量和隐藏维度则要按具体版本查询。','残差流~4|索引 Q / K~4 / 1|预算~512 块 × 4 token|视觉层~27|MTP~独立 1 层',b,z,
-          tex`N_{\rm GDN}:N_{\rm QSA}=3:1`,'比例描述两种层的数量。','family','attentions = [gdn, gdn, gdn, qsa]\nfor f in attentions:\n    x = gated_moe(gated_attention(f,x))',[],{open:'group'});
-      }
       return mods;
     }
 
     function makeGraph(view,i=0,mobile=false){
       const {nodes,edges,labels,groups,node,n,tensor,mark,path,line,arc,branch,chain,finish}=graphKit();
       const Hlabel='[B, S, '+H+']',wide='[B, S, 4, '+H+']';
-      const sparse=family?view==='qLayer':layers[i].qsa;
-      const base=family?0:4*Math.floor(i/4);
+      const sparse=layers[i].qsa;
+      const base=4*Math.floor(i/4);
       const simple=(rows,w=390,gap=34,box=282)=>{chain(rows,w/2,gap,box);return finish(w)};
       const bridge=(y,top)=>{arc(150,y,257,top);arc(410,y,303,top)};
       const fork=(bottom,y)=>{arc(257,bottom,150,y);arc(303,bottom,410,y)};
@@ -393,7 +358,7 @@
         tile('fusion',297,163,270,72,'多模态融合','Embedding Fusion');
         tile('ngram',150,282,250,78,'N-gram 嵌入','Bigram · Trigram');
         tile('expandHC',444,282,246,78,'四路展开','Gated Residual');
-        tile('stack',297,411,346,90,'混合主干','GDN ×3 · QSA ×1',family?'系列':'×'+(L/4)+' 组');
+        tile('stack',297,411,346,90,'混合主干','GDN ×3 · QSA ×1','×'+(L/4)+' 组');
         tile('out',150,550,238,74,'输出头','LM Head');
         tile('draft',444,550,246,74,'多词预测','MTP','×1');
         arc(164,86,264,127);arc(444,86,330,127);
@@ -411,16 +376,6 @@
           for(const e of edges)e.t='scale(1 '+stretch+')';
         }
         return finish(594,603*stretch);
-      }
-      if(view==='compare'){
-        n('sizes',280,65,'公开版本对照','Qwen4 Architecture',265);
-        fork(94,161);
-        n('preview',150,190,'Flash-Next','125B · 48 层 · A6B',230);
-        n('small',410,190,'35B-A3B','35B · 40 层 · A3B',230);
-        bridge(219,300);
-        n('common',280,329,'共同结构','3 × GDN + 1 × QSA',276);
-        line(280,358,412);tensor(280,435,'输出与预测','LM Head + MTP');
-        return finish(560,500);
       }
       if(view==='input'){
         tensor(150,52,'文本与占位符','[B, S]');tensor(410,52,'图像与视频','[P, 3, 2, 16, 16]');
@@ -444,19 +399,19 @@
       if(view==='group'){
         const rows=[[null,'四路残差输入',wide]];
         for(let j=0;j<4;j++){
-          const prefix=family?'第 '+(j+1)+' 层':'L'+(base+j);
+          const prefix='L'+(base+j);
           const plus=base===0&&j===1;
           rows.push(['slot'+j,prefix+' · '+(j===3?'QSA':'GDN')+' + MoE',plus?'首组额外注入 N-gram':j===3?'微块选位 · 分组查询':'状态递推 · 门控写回']);
         }
         rows.push([null,'四路残差输出',wide]);
         chain(rows,217,40,282);
-        groups.push([48,nodes[1].y-49,338,392,family?'×4':'G'+(base/4+1)]);
+        groups.push([48,nodes[1].y-49,338,392,'G'+(base/4+1)]);
         return finish(434);
       }
-      if(view==='layer'||view==='qLayer'){
-        const ple=family?!sparse:layers[i].ple;
+      if(view==='layer'){
+        const ple=layers[i].ple;
         const rows=[[null,'四路残差',wide]];
-        if(ple)rows.push(['ngram','N-gram 注入',family?'仅在 L1 执行':'L1 · 2-gram + 3-gram']);
+        if(ple)rows.push(['ngram','N-gram 注入','L1 · 2-gram + 3-gram']);
         rows.push(['attRead','注意力读门','4H → H'],['attn',sparse?'Qwen Sparse Attention':'Gated DeltaNet',sparse?'512 个完整块 + 尾部':'16 QK · '+D+' V'],
           ['attWrite','注意力写回','4 × scalar'],['ffRead','专家读门','4H → H'],['ffn','混合专家',E+' 选 '+K+' + 1 共享'],['ffWrite','专家写回','4 × scalar'],[null,'下一层输入',wide]);
         chain(rows,242,28,280);
@@ -580,15 +535,8 @@
       throw Error('未知视图 '+view);
     }
 
-    const groupsCount=family?null:L/4;
-    const metrics=family?[
-      ['公开样例','2 款','Qwen4 表示系列架构。这里依据 Qwen4-35B-A3B 与架构预览版 Qwen3.8-Flash-Next 整理。'],
-      ['混合模式','3 <i>+</i> 1','三个 GDN 层接一个 QSA 层，四层均使用 MoE。'],
-      ['残差分支','4 路','子层接收单条 H 维输入，动态读写四个分支。'],
-      ['短语阶数','2 <i>/</i> 3','第 2 层额外查表。两个样例均为每阶 8 个哈希头。'],
-      ['微块预算','512 <i>×</i> 4','参考实现另保留因果可见的尾块，最多再加入 3 个位置。'],
-      ['视觉编码','27 层','两个公开样例均采用 27 层 ViT，输出分别投影到各自的语言主干宽度。']
-    ]:[
+    const groupsCount=L/4;
+    const metrics=[
       ['主干参数',main,`官方语言主干口径。模型卡另列约 ${extra} N-gram 表。检查点汇总含视觉、草稿和短语表，共 ${billion(Object.values(data.breakdown).reduce((a,b)=>a+b,0))} 个 BF16 元素。`],
       ['激活参数',active,'官方模型卡的每 token 激活量级。短语查表容量与主干计算量分别列出。'],
       ['原生上下文',exp?'256K':'1M',exp?'原生 262,144 token，模型卡说明可扩展到 1,000,000 token。':'配置原生上限为 1,048,576 token。'],
@@ -596,43 +544,25 @@
       ['路由专家',E+' <i>选</i> '+K,`另有 1 个共享专家，专家中间层宽度为 ${F}。`],
       ['N-gram 表',extra,'模型卡标称容量。实际索引中 128 份哈希表的 BF16 元素总量为 '+billion(data.breakdown.ngram)+'。']
     ];
-    const facts=family?[
-      ['35B-A3B','35B 主干 · 激活 3B · H 2,048'],['Flash-Next','125B 主干 · 激活 6B · H 2,560'],
-      ['稀疏索引器','4 个 Q 头与 1 个 K 头，每头 128 维'],['模型定位','系列架构与公开实现对照']
-    ]:[
+    const facts=[
       ['语言宽度',fmt(H)],['残差流','4 路 · 读门秩 '+R],['视觉塔','27 层 · 1,152 维'],
       ['GDN 查询 / 值头','16 / '+D],['QSA 查询 / KV 头',N+' / 2'],['索引预算','512 块 × 4 token，另加尾部'],
       ['MTP · 模型卡',exp?'4B':'2B'],['仅 mtp.* 张量',billion(data.breakdown.mtp)],['视觉张量',billion(data.breakdown.vision)],
       ['索引条目',fmt(data.keys)+' 项 · '+data.count+' 个分片'],['数据字节数',fmt(data.bytes)],['版本',data.rev.slice(0,7)]
     ];
-    const exampleFields=d=>{
-      const t=d.config.text_config;
-      return {'主干 / 激活':d===preview?'125B / 6B':'35B / 3B',hidden_size:t.hidden_size,num_hidden_layers:t.num_hidden_layers,
-        max_position_embeddings:t.max_position_embeddings,hc_lowrank:t.hc_lowrank,num_attention_heads:t.num_attention_heads,
-        linear_num_value_heads:t.linear_num_value_heads,num_experts:t.num_experts,num_experts_per_tok:t.num_experts_per_tok,
-        moe_intermediate_size:t.moe_intermediate_size,ngram_vocab_size_base:t.ngram_vocab_size_base,'版本':d.rev};
-    };
-    const config=family?{
-      '架构':{'资料口径':'Qwen4 开放系列与架构预览的两个具体实现','混合注意力':'GDN ×3 → QSA ×1','门控残差':'四路读写','短语表':'首组第 2 层','草稿模块':'单层 MTP'},
-      '35B-A3B':exampleFields(small),'Flash-Next':exampleFields(preview),
-      '索引':{indexer_n_heads:4,indexer_kv_heads:1,indexer_head_dim:128,indexer_compress_ratio:4,indexer_budget:2048},
-      '视觉':{depth:27,hidden_size:1152,num_heads:16,spatial_merge_size:2,patch_size:16,temporal_patch_size:2}
-    }:data.config;
+    const config=data.config;
     const aliases={hidden_size:'H',num_hidden_layers:'L',hc_count:'C',hc_lowrank:'R',num_attention_heads:'N',
       linear_num_value_heads:'D',linear_num_key_heads:'Q',num_experts:'E',num_experts_per_tok:'K',moe_intermediate_size:'F',
       shared_expert_intermediate_size:'F',vocab_size:'V',ple_embed_dim:'H'};
     const nav=[
-      ...(family?[{label:'公开版本对照',ic:'table',tone:'gold',view:'compare',badge:'2 款'}]:[]),
       {label:'输入与嵌入',ic:'input',tone:'mint',view:'input',children:[
         {label:'文本嵌入',view:'input',node:'text'},{label:'视觉编码器',view:'vision',badge:'×27'},
         {label:'多模态融合',view:'input',node:'fusion'}]},
-      {label:'四层混合组',ic:'layers',tone:'blue',view:'group',badge:family?'3 + 1':'×'+groupsCount,expanded:true,children:[
-        ...(family?[{label:'线性注意力层',view:'layer',badge:'×3'},{label:'稀疏注意力层',view:'qLayer',badge:'×1'}]:[
-          {label:'首组 GDN',view:'layer',layer:0,range:[0,2],badge:'L0 – 2'},
-          {label:'首组 QSA',view:'layer',layer:3,range:[3,3],badge:'L3'},
-          {label:'后续混合层',view:'layer',layer:4,range:[4,L-1],badge:'L4 – '+(L-1)}
-        ]),
-        {label:'N-gram 嵌入',view:'ple',layer:family?0:1,badge:'L1'}
+      {label:'四层混合组',ic:'layers',tone:'blue',view:'group',badge:'×'+groupsCount,expanded:true,children:[
+        {label:'首组 GDN',view:'layer',layer:0,range:[0,2],badge:'L0 – 2'},
+        {label:'首组 QSA',view:'layer',layer:3,range:[3,3],badge:'L3'},
+        {label:'后续混合层',view:'layer',layer:4,range:[4,L-1],badge:'L4 – '+(L-1)},
+        {label:'N-gram 嵌入',view:'ple',layer:1,badge:'L1'}
       ]},
       {label:'输出头',ic:'output',tone:'gold',view:'head'},
       {label:'多词预测',view:'draft',badge:'MTP',tone:'pink',ic:'bolt',children:[
@@ -646,46 +576,33 @@
       {label:'混合专家',ic:'chip',tone:'purple',view:'moe',badge:'MoE',children:[
         {label:'专家前馈',view:'expert'},{label:'共享专家',view:'moe',node:'shared'}]}
     ];
-    const links=family?[
-      ['Qwen4',team,'github'],['技术报告',report,'report'],['35B-A3B',hf(small),'hf'],['Flash-Next',hf(preview),'hf']
-    ]:[
+    const links=[
       ['模型配置',file(data,'config.json'),'settings'],['实现',modelCode(data),'code'],['vLLM',vlRoot+'models/qwen4_exp/nvidia/model.py#L265-L437','github'],['Hugging Face',hf(data),'hf']
     ];
     registerModel({
+      series:'Qwen',released:exp?'2026-08-26':'2026-12-04',
       id:name.toLowerCase(),name,logo:'qwen',links,
-      relatedModels:family?{
-        'overview/stack':['qwen4-35b-a3b','qwen3.8-flash-next'],
-        'compare/sizes':['qwen4-35b-a3b','qwen3.8-flash-next'],
-        'compare/preview':['qwen3.8-flash-next'],
-        'compare/small':['qwen4-35b-a3b'],
-        'compare/common':['qwen4-35b-a3b','qwen3.8-flash-next']
-      }:undefined,
-      summary:family?'系列架构 · GDN 与 QSA · 两版对照':`${main} · 激活 ${active} · ${L} 层 · ${exp?'架构预览':'1M'}`,
-      about:family?'Qwen4 是通义千问的模型系列。这里按两个公开样例讲解共通机制和差异。数值仅对应所列样例，不推断 Qwen4-Max 的未披露维度。':
-        `按 Qwen 官方 ${name} 检查点 ${data.rev.slice(0,7)} 的配置、索引和全部 ${data.count} 个分片的文件头整理。层号从零开始。${exp?'这是 Qwen4 的架构预览，区别于托管的 Qwen3.8-Flash 服务。':'包含更新后的 MTP 权重。'}`,
-      resources:[docs,paper,diagram,...(family?[card(small),card(preview),cfg(small),cfg(preview)]:[card(data),['权重索引',weights.indexUrl]]),
+      summary:`${main} · 激活 ${active} · ${L} 层 · ${exp?'架构预览':'1M'}`,
+      about:`按 Qwen 官方 ${name} 检查点 ${data.rev.slice(0,7)} 的配置、索引和全部 ${data.count} 个分片的文件头整理。层号从零开始。${exp?'这是 Qwen4 的架构预览，区别于托管的 Qwen3.8-Flash 服务。':'包含更新后的 MTP 权重。'}`,
+      resources:[docs,paper,diagram,card(data),['权重索引',weights.indexUrl],
         ['vLLM · 多词预测',draftFile],['vLLM · 两种架构映射',vlRoot+'model_executor/models/registry.py#L651-L658']],
       metrics,facts,config,symbols,weights,
-      weightNote:'系列视图以两个公开样例说明计算形状。选择具体型号后，可以在 I/O 与权重中查阅实际键名、精度和分片。',
       configSymbol:k=>/^(vision_config|视觉)\./.test(k)?(k.endsWith('hidden_size')?'I':'—'):
         k.includes('.mtp.')?'—':aliases[k.split('.').at(-1)]||'—',
-      configClass:k=>family?k.split('.')[0]:/^(vision|video|image)_/.test(k)?'视觉':/\.mtp/.test(k)?'MTP':/ngram|ple_/.test(k)?'N-gram':
+      configClass:k=>/^(vision|video|image)_/.test(k)?'视觉':/\.mtp/.test(k)?'MTP':/ngram|ple_/.test(k)?'N-gram':
         /indexer_|rope_|attention|key_value|head_dim/.test(k)?'QSA / GDN':/experts?|router|moe/.test(k)?'MoE':'主干',
-      expertCount:tc?.num_experts,visionCount:data?.config.vision_config.depth,
-      codeVersion:family?'系列对照':data.rev.slice(0,7),codeAction:'查看伪代码',
+      expertCount:tc.num_experts,visionCount:data.config.vision_config.depth,
+      codeVersion:data.rev.slice(0,7),codeAction:'查看伪代码',
       codeNote:'按计算语义编写的教学伪代码。主干链接定位 Transformers 参考实现，多词预测与采样参考 vLLM。具体后端可融合多个步骤。',
       views,startNode,parents,nav,catalog,makeGraph,layers,layerViews,validLayer,entry:'layer',defaultLayer:0,
-      headerTitle:(view,i)=>view==='layer'?(!family&&layers[i].qsa?'QSA 主干层':'GDN 主干层'):views[view],
-      scheduleTitle:family?'系列计算流程':'层级调度表',steps:family?commonSteps:undefined,
-      scheduleDescription:family?'两个公开样例遵循相同的混合模式。选择具体检查点即可定位到每个物理层。':
-        `按检查点顺序列出 ${L} 个主干层。GDN+ 表示首组第 2 层额外注入短语表，QSA 对应配置中的 full_attention。`,
+      headerTitle:(view,i)=>view==='layer'?(layers[i].qsa?'QSA 主干层':'GDN 主干层'):views[view],
+      scheduleDescription:`按检查点顺序列出 ${L} 个主干层。GDN+ 表示首组第 2 层额外注入短语表，QSA 对应配置中的 full_attention。`,
       scheduleColumns:['组号','短语表','注意力状态','激活专家'],
-      scheduleHead:family?'计算顺序与样例':'逐层配置',scheduleNote:family?'图中的 H、N、D 和专家数量因版本而异。':'第 2 层的配置值为 2，权重键为 layers.1。MTP 独立于主干。',
-      bands:family?[]:[{name:'首组 · 含 N-gram',from:0,to:3},{name:'其余 '+(groupsCount-1)+' 组',from:4,to:L-1}],
-      legend:'短语索引与注入',searchLayers:family?[0]:[0,1,3,L-1]
+      scheduleHead:'逐层配置',scheduleNote:'第 2 层的配置值为 2，权重键为 layers.1。MTP 独立于主干。',
+      bands:[{name:'首组 · 含 N-gram',from:0,to:3},{name:'其余 '+(groupsCount-1)+' 组',from:4,to:L-1}],
+      legend:'短语索引与注入',searchLayers:[0,1,3,L-1]
     });
   }
-  install(null);
   install(small);
   install(preview);
 })();

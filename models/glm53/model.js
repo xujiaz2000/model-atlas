@@ -501,6 +501,7 @@
       }
     }
     registerModel({
+      series:'GLM',released:flash?'2026-08-26':'2026-08-14',
       id,name,logo:'glm',summary:flash?'320B · KDA + DSA · 多模态':'744B · 共享索引 DSA · 文本',
       about:`智谱 ${name} · 检查点 ${sha.slice(0,7)}。主干从 L0 开始，额外的 L${L} 用于 MTP。已比对官方索引与 ${weights.files.length} 个分片头，收录 ${fmt(count)} 个张量条目。展示参数规模采用智谱公布口径。代码为计算步骤简化示例，可跳转固定版本 vLLM 对照。`,
       links:[['技术博客',blog,'report'],['模型配置',cfg[1],'settings'],['vLLM',refs.model,'github'],['Hugging Face',hf,'hf']],
