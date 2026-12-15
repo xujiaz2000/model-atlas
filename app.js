@@ -51,7 +51,7 @@ function activate(next){
 }
 function readURL(){
   const p=new URLSearchParams(location.hash.slice(1));
-  const next=models.get(p.get('model'))||models.values().next().value;
+  const next=models.get((p.get('model')||'').toLowerCase())||models.values().next().value;
   stopTour();closeModal();dismiss();closeMenu();
   if(next!==model)activate(next);
   view=Object.hasOwn(views,p.get('view'))?p.get('view'):'overview';
@@ -78,13 +78,19 @@ function header(){
   const dark=document.documentElement.dataset.theme==='dark';
   mast.innerHTML=`<div class="brandbar">
     <div class="model-picker">
-      <button class="brand" id="model-toggle" data-do="models" aria-haspopup="menu" aria-controls="model-menu" aria-expanded="false" aria-label="切换模型，当前为 ${model.name}" title="切换模型 (M)">${modelMark(model)}<span>${esc(model.name)}</span><span class="switch-indicator"><span>切换模型</span>${icon('down',15)}</span></button>
-      <div id="model-menu" role="menu" aria-label="切换模型" hidden>
-        <div class="menu-summary"><b>切换模型</b><small>${models.size} 个模型</small></div>
+      <button class="brand" id="model-toggle" data-do="models" aria-haspopup="dialog" aria-controls="model-menu" aria-expanded="false" aria-label="切换模型，当前为 ${model.name}" title="切换模型 (M)">${modelMark(model)}<span>${esc(model.name)}</span><span class="switch-indicator"><span>切换模型</span>${icon('down',15)}</span></button>
+      <div id="model-menu" role="dialog" aria-label="切换模型" hidden>
+        <div class="menu-summary">
+          <label class="model-query">${icon('search',18)}<input id="model-filter" type="search" placeholder="搜索模型、系列或架构" aria-label="搜索模型、系列或架构" autocomplete="off" spellcheck="false" aria-controls="model-list"></label>
+          <small id="model-count" aria-live="polite"></small>
+        </div>
+        <div id="model-list" role="menu" aria-label="选择模型">
         ${[...models.values()].map(m=>`<button role="menuitemradio" aria-checked="${model===m}" tabindex="-1" ${act('switchModel',m.id,'model-option')}>
           ${modelMark(m)}<span><b>${esc(m.name)}</b><small>${esc(m.summary)}</small></span>
           ${model===m?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>':''}
-        </button>`).join('')}
+          </button>`).join('')}
+        </div>
+        <p class="empty" id="model-empty" hidden>没有匹配的模型，请尝试其他关键词。</p>
       </div>
     </div>
     <button class="brandtag" data-do="home" title="返回当前模型总览">模型架构图谱</button>
@@ -97,15 +103,37 @@ function closeMenu(back=false){
   menu.hidden=true;$('#model-toggle').setAttribute('aria-expanded','false');
   if(back)$('#model-toggle').focus({preventScroll:true});
 }
+const normalizeTerm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{Letter}\p{Number}]+/gu,'');
+function filterModels(){
+  const aliases={deepseek:'深度求索',qwen:'通义千问 阿里巴巴',glm:'智谱 清言 Z.ai',mimo:'小米 Xiaomi',kimi:'月之暗面 Moonshot',minimax:'稀宇科技'};
+  const terms=$('#model-filter').value.trim().split(/\s+/).map(normalizeTerm);
+  let count=0;
+  for(const b of $$('#model-list .model-option')){
+    const m=models.get(b.dataset.val);
+    const key=normalizeTerm([m.name,m.id,aliases[m.logo]||'',m.summary].join(' '));
+    b.hidden=!terms.every(t=>key.includes(t));
+    if(!b.hidden)count++;
+  }
+  $('#model-count').textContent=(count===models.size?count:count+' / '+models.size)+' 项';
+  $('#model-empty').hidden=count>0;
+  $('#model-list').scrollTop=0;
+}
 function toggleMenu(){
   const menu=$('#model-menu');if(!menu.hidden)return closeMenu(true);
   stopTour();dismiss();menu.hidden=false;
   $('#model-toggle').setAttribute('aria-expanded','true');
-  menu.querySelector('[aria-checked=true]').focus({preventScroll:true});
+  const input=$('#model-filter');
+  input.value='';
+  filterModels();
+  const active=menu.querySelector('[aria-checked=true]');
+  (matchMedia('(pointer:coarse)').matches?active:input).focus({preventScroll:true});
+  active.scrollIntoView({block:'nearest'});
 }
+document.addEventListener('input',e=>{if(e.target.id==='model-filter')filterModels()});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.model-picker'))closeMenu()});
 document.addEventListener('focusin',e=>{if(!e.target.closest('.model-picker'))closeMenu()});
 function matchesRoute(item){
+  if(item.modes&&!item.modes.includes(layers[layer]?.mode))return false;
   if(!item.view||item.range&&(layer<item.range[0]||layer>item.range[1]))return false;
   return (item.view===view||item.also?.includes(view))&&(!item.node||selected===item.node);
 }
@@ -302,9 +330,12 @@ function distribution(m){
 const linkRows=(links=[],ic='report')=>links.map(([name,url])=>aLink(url,icon(ic,16)+esc(name))).join('');
 function infoBody(m){
   const l=layers[layer];
+  const linked=(model.relatedModels?.[view+'/'+m.id]||[]).map(id=>models.get(id)).filter(Boolean);
   return `<p class="description">${esc(m.desc)}</p>
+    ${linked.length?`<section class="source-flow model-links"><span>打开具体型号</span>
+      <div>${linked.map(next=>`<button ${act('switchModel',next.id)}>${modelMark(next)}${esc(next.name)}${icon('right',15)}</button>`).join('')}</div></section>`:''}
     ${m.range?distribution(m):''}
-    ${m.sources?.length?`<section class="source-flow">${isLayer()?`<span>当前层 ${esc(level(layer))} · ${esc(l.mode)}</span>`:'<span>关联层</span>'}
+    ${m.sources?.length?`<section class="source-flow">${isLayer()?`<span>当前层 ${esc(level(layer))} · ${esc(l.mode)}</span>`:'<span>关联模块</span>'}
     <div>${m.sources.map(([label],i)=>`<button ${act('source',i)}>${esc(label)}</button>`).join('')}</div></section>`:''}
     <section class="facts"><div class="section-title">关键参数${tool('config','查看全部参数和符号','settings','','',16)}</div>${pairRows(m.rows)}</section>
     ${m.note&&(!m.range||!m.w.length)?`<p class="remark">${esc(m.note)}</p>`:''}
@@ -405,7 +436,7 @@ function showModal(kind,title,body,cls=''){
 const tableQ=(placeholder,txt='')=>`<label class="query">${icon('search')}<input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="${placeholder}" value="${esc(txt)}"></label>`;
 
 function schedule(){
-  const bands=model.bands.length?model.bands:[{name:model.name,from:0,to:layers.length-1}];
+  const bands=!layers.length?[]:model.bands.length?model.bands:[{name:model.name,from:0,to:layers.length-1}];
   const cols=model.scheduleColumns||['计算路径'];
   showModal('schedule',model.scheduleTitle,`<div class="modalbody">
     <p class="description">${esc(model.scheduleDescription)}</p>
@@ -489,7 +520,7 @@ function showSearch(){
 
 function help(){
   showModal('help','阅读图谱',`<div class="modalbody help">
-    <h3>选择模型</h3><p>点击左上角的模型名称，或按 M 打开模型菜单。切换时保留当前浏览位置。复制详情页的链接可分享指定模型、层和算子。</p>
+    <h3>选择模型</h3><p>点击左上角的模型名称或按 M。输入型号、系列或架构关键词筛选，用方向键选择，按 Enter 打开。切换时保留各模型的浏览位置。复制详情页的链接可分享指定模型、层和算子。</p>
     <h3>从结构看到算子</h3><p>单击节点查看详情，双击节点或点「展开模块」进入下一层。图中实线表示前向数据流，虚线标记跨层复用、残差和分支。</p>
     <h3>浏览计算图</h3><p>拖动空白区域平移画布，滚轮或双指缩放。点击缩放比例可适应画布。数据流演示按图中依赖依次高亮，展示的是计算过程示意。</p>
     <h3>核查参数和实现</h3><p>从调度表直达主干层，在「公式」复制 LaTeX。查看 I/O 了解张量维度，有公开分片的模型可以浏览权重索引。代码标签会注明实现来源或伪代码依据。</p>
@@ -562,11 +593,23 @@ window.addEventListener('keydown',e=>{
   if(e.isComposing)return;
   const menu=$('#model-menu');
   if(!menu.hidden){
-    if(['Escape','m','M'].includes(e.key)){e.preventDefault();closeMenu(true);return}
-    if(e.key==='Tab'){closeMenu(true);return}
-    const options=$$('.model-option'),start=options.indexOf(document.activeElement),len=options.length;
-    const index={ArrowDown:(start+1)%len,ArrowUp:(start-1+len)%len,Home:0,End:len-1}[e.key];
-    if(index!=null){e.preventDefault();options[index].focus()}
+    const input=$('#model-filter'),editing=e.target===input;
+    if(e.key==='Escape'){e.preventDefault();closeMenu(true);return}
+    const options=$$('#model-list .model-option:not([hidden])'),start=options.indexOf(document.activeElement),len=options.length;
+    if(e.key==='Tab'){
+      if(editing&&!e.shiftKey&&len){e.preventDefault();options[0].focus()}
+      else if(!editing&&e.shiftKey){e.preventDefault();input.focus()}
+      else closeMenu(true);
+      return;
+    }
+    if(editing&&e.key==='Enter'&&len){e.preventDefault();switchModel(options[0].dataset.val);return}
+    if(!editing&&e.key.length===1&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key!==' '){
+      e.preventDefault();input.focus();input.value+=e.key;filterModels();return;
+    }
+    if(!len||editing&&!['ArrowDown','ArrowUp'].includes(e.key))return;
+    const col=getComputedStyle($('#model-list')).gridTemplateColumns.split(' ').length;
+    const index={ArrowDown:start<0?0:(start+col)%len,ArrowUp:start<0?len-1:(start-col+len)%len,ArrowLeft:(start+len-1)%len,ArrowRight:(start+1)%len,Home:0,End:len-1}[e.key];
+    if(Number.isInteger(index)){e.preventDefault();options[index].focus()}
     return;
   }
   if(modal.open){
@@ -636,14 +679,14 @@ function storageText(key){
   const [type,dims]=diskMeta(key);
   return `存储 ${type} · [${dims.join(', ')}]`;
 }
-let dtypes;
+let dtypes,weightTask;
 function weightBrowser(query=''){
   const weights=model.weights;
   if(!weights)return resources();
   if(!allKeys){
     allKeys=weights.keys();
     files=weights.files||[...new Set(allKeys.map(shard))].sort();
-    dtypes=[...new Set(allKeys.map(k=>diskMeta(k)[0]))].sort();
+    dtypes=weights.dtypes?[...weights.dtypes].sort():[...new Set(allKeys.map(k=>diskMeta(k)[0]))].sort();
   }
   const picker=(id,title,items)=>`<label class="picker"><select id="${id}" aria-label="${title}"><option value="">${title}</option>${items.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('')}</select>${icon('down',15)}</label>`;
   showModal('weights','权重索引 · '+model.name,`<div class="config-tools">${tableQ(weights.placeholder||'搜索权重键名',query)}
@@ -654,10 +697,31 @@ function weightBrowser(query=''){
   findWeights();$('#query').focus();if(query)$('#query').select();
 }
 function findWeights(){
-  const q=$('#query').value.trim().toLowerCase().split(/\s+/);
+  clearTimeout(weightTask);
+  const q=$('#query').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const s=$('#shardPicker').value,d=$('#dtypePicker').value;
-  filteredKeys=allKeys.filter(k=>q.every(x=>k.toLowerCase().includes(x))&&(s===''||shard(k)===files[s])&&(!d||diskMeta(k)[0]===d));
-  weightPage(0);
+  if(!q.length&&s===''&&!d){filteredKeys=allKeys;return weightPage(0)}
+  const results=$('#results'),pages=$('#pages'),keys=allKeys,matches=[];
+  let next=0;
+  results.innerHTML='<p class="empty" role="status">正在筛选权重…</p>';
+  pages.replaceChildren();
+  function batch(){
+    if(!modal.open||modalKind!=='weights'||!results.isConnected||keys!==allKeys)return;
+    const until=performance.now()+8;
+    while(next<keys.length){
+      const k=keys[next++],key=q.length?k.toLowerCase():'';
+      if(q.every(x=>key.includes(x))&&(s===''||shard(k)===files[s])&&(!d||diskMeta(k)[0]===d))matches.push(k);
+      if(next%500===0&&performance.now()>until)break;
+    }
+    if(next<keys.length){
+      pages.textContent=fmt(next)+' / '+fmt(keys.length);
+      weightTask=setTimeout(batch,0);
+    }else{
+      filteredKeys=matches;
+      weightPage(0);
+    }
+  }
+  weightTask=setTimeout(batch,q.length?75:0);
 }
 function weightPage(i){
   const n=filteredKeys.length,max=Math.max(1,Math.ceil(n/60));
