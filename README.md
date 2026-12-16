@@ -22,6 +22,7 @@
 | [MiMo-V2.6-Flash](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-flash) | [2026-09-22](https://mimo.mi.com/docs/zh-CN/news/latest/v2-6) | 核对 39 层滑窗与 9 层全局注意力，查看视觉和音频输入。 |
 | [MiMo-V2.6-Pro](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-pro) | [2026-09-22](https://mimo.mi.com/docs/zh-CN/news/latest/v2-6) | 对照 70 层主干、MTP 参数和独立的 DFlash 草稿网络。 |
 | [MiniMax-M3.1-Flash](https://xujiaz2000.github.io/model-atlas/#model=minimax-m3.1-flash) | [2026-10-19](https://minimax.cn/blog/minimax-m31f) | 展开稀疏注意力查看分组选块，进入 MoE 查看路由专家。 |
+| [Step 5](https://xujiaz2000.github.io/model-atlas/#model=step-5) | [2026-12-01](https://www.stepfun.com/news/step-5) | 从 L3 进入分组选块，对照 L87 与 L88 路由专家的精度变化。正式版沿用 Preview 架构，参数与权重取自[公开 Preview 检查点](https://huggingface.co/stepfun-ai/Step-5-Preview/tree/364b3b03fed2477aa0953fe855a2c4c8c48ee3cc)。 |
 
 日期链接指向发布资料。各型号按公开发布日排序，DeepSeek V4 的两款型号采用各自正式版的发布日期。同日发布的型号保持注册顺序。
 

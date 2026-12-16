@@ -53,7 +53,8 @@ function readURL(){
   const p=new URLSearchParams(location.hash.slice(1));
   const id=(p.get('model')||'').toLowerCase();
   // Existing links to the retired family overview now open its concrete Qwen4 model.
-  const next=models.get(id==='qwen4'?'qwen4-35b-a3b':id)||models.values().next().value;
+  const target=id==='qwen4'?'qwen4-35b-a3b':id==='step5'?'step-5':id;
+  const next=models.get(target)||models.values().next().value;
   stopTour();closeModal();dismiss();closeMenu();
   if(next!==model)activate(next);
   view=Object.hasOwn(views,p.get('view'))?p.get('view'):'overview';
@@ -108,7 +109,7 @@ let pickerGroups=[],openSeries=-1,latestFirst=true,hoverTimer;
 const compactPicker=()=>matchMedia('(max-width: 680px)').matches;
 const normalizeTerm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{Letter}\p{Number}]+/gu,'');
 function groupModels(query){
-  const aliases={deepseek:'深度求索',qwen:'通义千问 阿里巴巴',glm:'智谱 清言 Z.ai',mimo:'小米 Xiaomi',kimi:'月之暗面 Moonshot',minimax:'稀宇科技'};
+  const aliases={deepseek:'深度求索',qwen:'通义千问 阿里巴巴',glm:'智谱 清言 Z.ai',mimo:'小米 Xiaomi',kimi:'月之暗面 Moonshot',minimax:'稀宇科技',stepfun:'阶跃星辰 阶跃 Step5'};
   const terms=query.trim().split(/\s+/).map(normalizeTerm).filter(Boolean);
   const groups=new Map();
   for(const m of models.values()){
