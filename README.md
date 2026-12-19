@@ -11,22 +11,24 @@
 | 模型入口 | 发布时间 | 适合从这里开始 |
 | --- | --- | --- |
 | [DeepSeek-V4.1-Flash](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash) | [2026-09-10](https://api-docs.deepseek.com/zh-cn/updates/) | 打开 [CED 执行路径](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash&view=ced)，再[追踪 L25 的主 KV 与 Top-K](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash&view=csa2&layer=25)。 |
-| [DeepSeek-V4-Pro](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-pro) | [2026-08-13](https://api-docs.deepseek.com/zh-cn/updates/) | 检查首两层 HCA、CSA 的 Top-1024 和 384 选 6 的专家路由。 |
-| [DeepSeek-V4-Flash](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-flash) | [2026-07-31](https://api-docs.deepseek.com/zh-cn/updates/) | 在 43 层调度表中对比 L0 的纯滑窗、L2 的 CSA 和 L3 的 HCA。 |
-| [Qwen4-35B-A3B](https://xujiaz2000.github.io/model-atlas/#model=qwen4-35b-a3b) | [2026-12-04](https://github.com/QwenLM/Qwen4) | 打开 L1 的 N-gram 嵌入路径，追踪 40 层主干中的 GDN 和 QSA。 |
-| [Qwen3.8-Flash-Next](https://xujiaz2000.github.io/model-atlas/#model=qwen3.8-flash-next) | [2026-08-26](https://github.com/QwenLM/Qwen4) | 对照 48 层架构预览版中的 GDN、稀疏选块与多词预测。 |
-| [Kimi K3.1 Pro](https://xujiaz2000.github.io/model-atlas/#model=kimi-k3.1-pro) | [2026-10-24](https://kw.beijing.gov.cn/xwdt/kcyx/xwdtyqqy/202610/t20261026_4918451.html) | 从 93 层调度表查看 KDA 与 Gated DSA，追踪潜空间专家和视觉编码器。 |
-| [GLM-5.4](https://xujiaz2000.github.io/model-atlas/#model=glm-5.4) | [2026-11-23](https://www.ithome.com/1/030/809.htm) | 搜索 L27，对照同一物理层在两轮计算中的位置。未公开的实现用伪代码表示。 |
-| [GLM-5.3-Flash](https://xujiaz2000.github.io/model-atlas/#model=glm-5.3-flash) | [2026-08-26](https://www.bjnews.com.cn/detail/1787785473129513.html) | 从 34 层 KDA 与 11 层 DSA 进入状态递推、四键池化和 mHC。 |
-| [GLM-5.3](https://xujiaz2000.github.io/model-atlas/#model=glm-5.3) | [2026-08-14](https://www.ithome.com/0/989/689.htm) | 追踪 L3 复用的 L2 选位结果，区分跨层共享的下标和各层自己的 KV。 |
-| [MiMo-V2.6-Flash](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-flash) | [2026-09-22](https://mimo.mi.com/docs/zh-CN/news/latest/v2-6) | 核对 39 层滑窗与 9 层全局注意力，查看视觉和音频输入。 |
-| [MiMo-V2.6-Pro](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-pro) | [2026-09-22](https://mimo.mi.com/docs/zh-CN/news/latest/v2-6) | 对照 70 层主干、MTP 参数和独立的 DFlash 草稿网络。 |
-| [MiniMax-M3.1-Flash](https://xujiaz2000.github.io/model-atlas/#model=minimax-m3.1-flash) | [2026-10-19](https://minimax.cn/blog/minimax-m31f) | 展开稀疏注意力查看分组选块，进入 MoE 查看路由专家。 |
-| [Step 5](https://xujiaz2000.github.io/model-atlas/#model=step-5) | [2026-12-01](https://www.stepfun.com/news/step-5) | 从 L3 进入分组选块，对照 L87 与 L88 路由专家的精度变化。正式版沿用 Preview 架构，参数与权重取自[公开 Preview 检查点](https://huggingface.co/stepfun-ai/Step-5-Preview/tree/364b3b03fed2477aa0953fe855a2c4c8c48ee3cc)。 |
+| [DeepSeek-V4-Pro](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-pro) | [2026-08-13](https://api-docs.deepseek.com/zh-cn/updates/) | [CSA 与 HCA](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-pro&view=attention&layer=2) · 对照 Top-1024 和全部完整块，首两层使用 HCA。 |
+| [DeepSeek-V4-Flash](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-flash) | [2026-07-31](https://api-docs.deepseek.com/zh-cn/updates/) | [混合注意力](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-flash&view=attention&layer=2) · 在 43 层中切换 L0 的滑窗、L2 的 CSA 和 L3 的 HCA。 |
+| [Qwen4-35B-A3B](https://xujiaz2000.github.io/model-atlas/#model=qwen4-35b-a3b) | [2026-12-04](https://github.com/QwenLM/Qwen4) | [四层分组](https://xujiaz2000.github.io/model-atlas/#model=qwen4-35b-a3b&view=group&op=slot1) · 40 层共 10 组，仅首组 L1 有 N-gram 注入。 |
+| [Qwen3.8-Flash-Next](https://xujiaz2000.github.io/model-atlas/#model=qwen3.8-flash-next) | [2026-08-26](https://github.com/QwenLM/Qwen4) | [微块选位](https://xujiaz2000.github.io/model-atlas/#model=qwen3.8-flash-next&view=index&layer=3&op=top&example=4099) · 在 48 层架构预览中调节可见长度，观察整块预算和尾部。 |
+| [Kimi K3.1 Pro](https://xujiaz2000.github.io/model-atlas/#model=kimi-k3.1-pro) | [2026-10-24](https://kw.beijing.gov.cn/xwdt/kcyx/xwdtyqqy/202610/t20261026_4918451.html) | [块间残差](https://xujiaz2000.github.io/model-atlas/#model=kimi-k3.1-pro&view=res&layer=12&op=bank) · 切换 L11、L12 查看历史写槽，再从主干对照 L91、L92 的连续 DSA。 |
+| [GLM-5.4](https://xujiaz2000.github.io/model-atlas/#model=glm-5.4) | [2026-11-23](https://www.ithome.com/1/030/809.htm) | [同层两轮](https://xujiaz2000.github.io/model-atlas/#model=glm-5.4&view=layer&step=28) · 切换 L28 的首轮与次轮，对照第 28 和 56 步的 KV 和索引。未公开的实现用伪代码表示。 |
+| [GLM-5.3-Flash](https://xujiaz2000.github.io/model-atlas/#model=glm-5.3-flash) | [2026-08-26](https://www.bjnews.com.cn/detail/1787785473129513.html) | [四键池化](https://xujiaz2000.github.io/model-atlas/#model=glm-5.3-flash&view=pool&layer=3&op=tail&example=2053) · 查看 512 个完整池与 1 个尾部位置如何合成 2,049 个候选。 |
+| [GLM-5.3](https://xujiaz2000.github.io/model-atlas/#model=glm-5.3) | [2026-08-14](https://www.ithome.com/0/989/689.htm) | [索引复用](https://xujiaz2000.github.io/model-atlas/#model=glm-5.3&view=index&layer=3&op=reuse) · 从 L3 回看 L2 产生的下标，确认各层单独保存 KV。 |
+| [MiMo-V2.6-Flash](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-flash) | [2026-09-22](https://mimo.mi.com/docs/zh-CN/news/latest/v2-6) | [滑窗与全局](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-flash&view=attention&layer=1) · 查看 39 层滑窗和 9 层全局注意力的 KV 头数差异。 |
+| [MiMo-V2.6-Pro](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-pro) | [2026-09-22](https://mimo.mi.com/docs/zh-CN/news/latest/v2-6) | [DFlash 取样](https://xujiaz2000.github.io/model-atlas/#model=mimo-v2.6-pro&view=draft&op=tap) · 从五个取样位置回到 70 层主干，区分草稿网络与 MTP。 |
+| [MiniMax-M3.1-Flash](https://xujiaz2000.github.io/model-atlas/#model=minimax-m3.1-flash) | [2026-10-19](https://minimax.cn/blog/minimax-m31f) | [MSA 选块](https://xujiaz2000.github.io/model-atlas/#model=minimax-m3.1-flash&view=indexer&layer=3&op=pick&example=8194) · 当前块占用一个名额，每组最多再选 15 个历史块。 |
+| [Step 5](https://xujiaz2000.github.io/model-atlas/#model=step-5) | [2026-12-01](https://www.stepfun.com/news/step-5) | [分组选块](https://xujiaz2000.github.io/model-atlas/#model=step-5&view=blocks&layer=3&op=current&example=8194) · 每组最多 512 个完整历史块，另加当前块前缀。正式版沿用 Preview 架构，参数与权重取自[公开 Preview 检查点](https://huggingface.co/stepfun-ai/Step-5-Preview/tree/364b3b03fed2477aa0953fe855a2c4c8c48ee3cc)。 |
 
 日期链接指向发布资料。各型号按公开发布日排序，DeepSeek V4 的两款型号采用各自正式版的发布日期。同日发布的型号保持注册顺序。
 
 两款 MiMo-V2.6 采用首发 RL 版的分片映射，另附 MOPD 配置。权重索引按 safetensors 文件头展示，MiMo 附加的 `mask_embedding.pt` 不计入该索引。GLM-5.4 仅依据公开架构资料拆解，未提供权重索引。
+
+总览提供三个直达入口。点击代表层可以对照当前计算图的变化。示例中的 `T` 代表可见长度，`p` 和 `t` 代表从 0 开始的词元位置。修改数字并点击「计算」，或直接选择预设值。浅色空格表示尚不可见的位置。计算结果只说明候选数量和范围，具体选中哪些历史块由模型打分决定。复制当前视图链接即可保留示例值。
 
 ## 读懂 DeepSeek-V4.1-Flash
 
