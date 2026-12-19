@@ -10,7 +10,7 @@
 
 | 模型入口 | 发布时间 | 适合从这里开始 |
 | --- | --- | --- |
-| [DeepSeek-V4.1-Flash](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash) | [2026-09-10](https://api-docs.deepseek.com/zh-cn/updates/) | 搜索 L25，回溯解码层复用的 KV 和稀疏选位。 |
+| [DeepSeek-V4.1-Flash](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash) | [2026-09-10](https://api-docs.deepseek.com/zh-cn/updates/) | 打开 [CED 执行路径](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash&view=ced)，再[追踪 L25 的主 KV 与 Top-K](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4.1-flash&view=csa2&layer=25)。 |
 | [DeepSeek-V4-Pro](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-pro) | [2026-08-13](https://api-docs.deepseek.com/zh-cn/updates/) | 检查首两层 HCA、CSA 的 Top-1024 和 384 选 6 的专家路由。 |
 | [DeepSeek-V4-Flash](https://xujiaz2000.github.io/model-atlas/#model=deepseek-v4-flash) | [2026-07-31](https://api-docs.deepseek.com/zh-cn/updates/) | 在 43 层调度表中对比 L0 的纯滑窗、L2 的 CSA 和 L3 的 HCA。 |
 | [Qwen4-35B-A3B](https://xujiaz2000.github.io/model-atlas/#model=qwen4-35b-a3b) | [2026-12-04](https://github.com/QwenLM/Qwen4) | 打开 L1 的 N-gram 嵌入路径，追踪 40 层主干中的 GDN 和 QSA。 |
@@ -27,6 +27,14 @@
 日期链接指向发布资料。各型号按公开发布日排序，DeepSeek V4 的两款型号采用各自正式版的发布日期。同日发布的型号保持注册顺序。
 
 两款 MiMo-V2.6 采用首发 RL 版的分片映射，另附 MOPD 配置。权重索引按 safetensors 文件头展示，MiMo 附加的 `mask_embedding.pt` 不计入该索引。GLM-5.4 仅依据公开架构资料拆解，未提供权重索引。
+
+## 读懂 DeepSeek-V4.1-Flash
+
+在总览中展开「CED · L20 投影」，切换有界预填充、单步解码和全量预填充。以 2,048 个 token 为例，有界预填充的每格代表 128 个位置。左侧显示全长 KV 投影，右侧显示解码器后续计算的范围。单步解码从已有 2,048 个位置追加 1 个位置。全量预填充对应公开的 PyTorch 参考前向。部署时的有界重放是近似优化，示例没有测量实际加速比。
+
+在「CSA2 跨层复用」中选择任一层，或按 `[` 和 `]` 逐层查看。点选来源节点查看公式、权重和代码，双击跳转到对应层。以 L25 为例，主 KV 来自 L20，选位来自 L24，查询和局部 KV 由 L25 生成。分享链接保留当前视图、层号、模块和详情页签。
+
+参考 [DeepSeek 模型卡](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash)、[技术报告第 9–11、20 页](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/314113f8a7dadb388215396ba5fbee2c610a04d6/DeepSeek_V41_Tech_Report.pdf) 和 [vLLM 的解码器重放实现](https://github.com/vllm-project/vllm/blob/5f7b3c4f6110c5c0153b35e9f37316767eb62861/vllm/models/deepseek_v41/nvidia/model.py#L1080-L1119)。
 
 ## 运行与发布
 
